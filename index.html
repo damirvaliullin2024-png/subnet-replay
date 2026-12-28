@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Subnet Replay · Bittensor timeout analysis</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="assets/ui.css">
+<script defer src="assets/engine.js"></script>
+<script defer src="assets/ui.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" class="icons">
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V4m-6 6 6-6 6 6M4 15v5h16v-5"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v12m-6-6 6 6 6-6M4 16v4h16v-4"/></symbol>
+  <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.5 2.6C12.2 12.35 12 13 12 14m0 2.8v.1"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+</svg>
+<header><div class="frame bar">
+  <div class="brand"><svg aria-hidden="true" width="33" height="32" viewBox="0 0 33 32"><g fill="currentColor"><path d="m0 23 10-17h6L6 23zm8 3L20 6h6L14 26zm10 0 10-17 4 6-7 11z"/></g></svg>Subnet Replay</div>
+  <div class="tools">
+    <span class="local"><svg class="icon"><use href="#lock"/></svg>Local only</span>
+    <button id="guide"><svg class="icon"><use href="#help"/></svg>Guide</button>
+    <button id="import" class="primary"><svg class="icon"><use href="#upload"/></svg>Import JSONL</button>
+    <input id="file" type="file" accept=".jsonl,.ndjson,.txt,application/x-ndjson" hidden>
+  </div>
+</div></header>
+<main class="frame">
+  <div class="heading">
+    <div><h1>Timeout replay</h1><p>Test a shorter deadline on recorded Bittensor validator requests.</p></div>
+    <div class="source"><span class="tag" id="source"></span><button hidden id="reset">Load demo</button></div>
+  </div>
+  <div hidden id="error" role="alert"></div>
+  <section class="panel knobs" aria-labelledby="setting">
+    <div class="budget">
+      <div class="line"><label for="deadline" id="setting">Proposed timeout</label><div class="num"><input id="deadline" type="number" step="1" min="1" value="1200" aria-label="Proposed timeout in milliseconds">ms</div></div>
+      <input id="slider" type="range" min="1" step="1" aria-label="Adjust timeout in milliseconds">
+      <div class="line scale"><span>1 ms</span><span id="max"></span></div>
+    </div>
+    <div class="recommend">
+      <div class="line"><span>Limit lost responses to</span><select id="target" aria-label="Allowed percentage of lost successes"><option value="0">0%</option><option value="1">1%</option><option value="5" selected>5%</option><option value="10">10%</option></select></div>
+      <div class="line"><p id="recommend"></p><button id="apply">Apply</button></div>
+    </div>
+  </section>
+  <section class="panel results" aria-label="Request summary" aria-live="polite">
+    <div><span>Requests</span><strong id="calls"></strong><small id="span"></small></div>
+    <div><span>Success rate</span><strong id="rate"></strong><small id="before"></small></div>
+    <div><span>Lost successes</span><strong id="lost"></strong><small id="loss"></small></div>
+    <div><span>Observed p95</span><strong id="tail"></strong><small id="median"></small></div>
+  </section>
+  <section class="panel trend" aria-labelledby="series">
+    <div class="line plothead"><h2 id="series">Requests by block</h2>
+      <div class="legend"><span>Kept</span><span>Lost</span><span>Timeout</span><span>Other error</span></div>
+    </div>
+    <div id="chart" role="group" aria-label="Call counts by block, select a column to filter miners"></div>
+    <div class="line hint"><span id="inspect">Select a column to inspect its miners.</span><button id="clear" hidden>Clear selection</button></div>
+  </section>
+  <section class="panel miners" aria-labelledby="miners">
+    <div class="line minhead"><div><h2 id="miners">Miner impact</h2><small id="subset"></small></div>
+      <div class="tools"><select id="sort" aria-label="Sort miners"><option value="dropped">Most lost</option><option value="uid">UID ↑</option><option value="p95">Highest p95</option><option value="errors">Most failures</option></select><button id="export"><svg class="icon"><use href="#download"/></svg>Export CSV</button></div>
+    </div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Miner breakdown"><table>
+      <thead><tr><th>Miner UID</th><th>Requests</th><th>p50</th><th>p95</th><th>Timeouts</th><th>Errors</th><th>Lost</th><th>Success rate</th></tr></thead>
+      <tbody id="body"></tbody>
+    </table></div>
+    <div class="line pages"><span id="count"></span><div class="tools"><button id="prev">Previous</button><button id="next">Next</button></div></div>
+  </section>
+  <footer><span>Replay estimates lost successes. Existing failures stay failed.</span><button id="sample"><svg class="icon"><use href="#download"/></svg>Sample JSONL</button></footer>
+</main>
+<dialog id="manual" aria-labelledby="manual-title">
+  <div class="line"><h2 id="manual-title">Replay guide</h2><button id="close" aria-label="Close guide"><svg class="icon"><use href="#close"/></svg></button></div>
+  <p>Start with the synthetic trace or import a JSON Lines file from the included Python adapter. The dashboard reads one subnet at a time. Nothing is uploaded.</p>
+  <h3>One request per line</h3>
+  <pre>{"block":5341200,"netuid":42,"uid":17,
+"status":200,"latency_ms":702.5,
+"timeout_ms":3000}</pre>
+  <p>Use six fields exactly. Record the UID at request time. Status 200 is a success, 408 is a timeout. Other statuses, including 0 for missing status, count as other errors. A failed request may have null latency.</p>
+  <h3>What changes?</h3>
+  <p>A recorded success is lost when its latency exceeds a tighter deadline. Matching or relaxing the original deadline keeps the observed outcome. The model cannot infer whether a longer wait would rescue a failure.</p>
+  <p>The loss limit finds the smallest whole-millisecond budget that retains your chosen share of all recorded successes. It applies to the whole trace. p50 and p95 use nearest ranks on original successes.</p>
+  <h3>Inspect and export</h3>
+  <p>Choose a chart column to filter the table and CSV. Use arrow keys to move between columns and Enter to select one. The summary always covers the entire trace. UIDs can change owners, so use short windows or split on registration changes.</p>
+  <p>Files up to 10 MiB and 100,000 rows. Exported CSVs include UIDs and summary statistics. Review before sharing.</p>
+</dialog>
+</body></html>
